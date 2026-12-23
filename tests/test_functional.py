@@ -1,4 +1,5 @@
-from src.models import Bill, Parameters, TenantBlacklistEntry, TenantSettlement, ApartmentSettlement, Transfer
+import pytest
+from src.models import ApartmentEvent, Bill, Parameters, TenantBlacklistEntry, TenantSettlement, ApartmentSettlement, Transfer
 from src.manager import Manager
 
 
@@ -145,3 +146,31 @@ def test_transfer_valid_with_tenant_agreement():
     is_valid = manager.check_transfers_tenant()
     assert is_valid == False
 
+def test_apartment_events_report():
+    manager = Manager(Parameters())
+    assert manager.apartment_events == [] # events are not loaded by default
+
+    manager.load_additional_data()
+    assert len(manager.apartment_events) == 3
+    assert all(isinstance(event, ApartmentEvent) for event in manager.apartment_events)
+
+    report = manager.generate_apartment_events_report('apart-polanka')
+    assert len(report) == 3 # all events are unsolved
+
+    solved_event = manager.apartment_events[0]
+    solved_event.solved = True
+
+    report = manager.generate_apartment_events_report('apart-polanka')
+    assert len(report) == 2
+    assert solved_event not in report
+
+    report = manager.generate_apartment_events_report('apart-polanka', only_unsolved=False)
+    assert len(report) == 3
+    assert solved_event in report
+
+    manager.apartment_events[1].apartment = 'other-apartment'
+    report = manager.generate_apartment_events_report('apart-polanka', only_unsolved=False)
+    assert len(report) == 2 # event from other apartment is not included
+
+    with pytest.raises(ValueError):
+        manager.generate_apartment_events_report('non-existing-apartment')
